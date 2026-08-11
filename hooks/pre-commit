@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck source=../lib/secret_guard.sh
+. "$SCRIPT_DIR/../lib/secret_guard.sh"
+
+main() {
+  local mode="${SECRET_GUARD_MODE:-block}"
+  local allow="${SECRET_GUARD_ALLOW:-}"
+  local status=0
+  local file
+  local -a staged=()
+
+  while (($# > 0)); do
+    case "$1" in
+      --help)
+        print_usage
+        return 0
+        ;;
+      --version)
+        print_version
+        return 0
+        ;;
+      --staged)
+        shift
+        ;;
+      *)
+        printf 'secret-guard: unknown option: %s\n' "$1" >&2
+        return 2
+        ;;
+    esac
+  done
+
+  if [[ "$mode" != "block" && "$mode" != "warn" ]]; then
+    printf 'secret-guard: SECRET_GUARD_MODE must be block or warn\n' >&2
+    return 2
+  fi
+
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'secret-guard: not inside a Git work tree\n' >&2
+    return 2
+  fi
+
+  mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACM)
+  if ((${#staged[@]} == 0)); then
+    printf 'secret-guard: no staged files\n'
+    return 0
+  fi
+
+  for file in "${staged[@]}"; do
+    if ! should_scan "$file"; then
+      continue
+    fi
+    if ! scan_staged_file "$file" "$allow"; then
+      status=1
+    fi
+  done
+
+  if ((status == 1)); then
+    if [[ "$mode" == "warn" ]]; then
+      printf 'secret-guard: warnings only; commit allowed\n' >&2
+      return 0
+    fi
+    printf 'secret-guard: blocked commit; remove or allow the listed values\n' >&2
+    return 1
+  fi
+
+  printf 'secret-guard: staged files look clean\n'
+  return 0
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
