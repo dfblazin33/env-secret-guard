@@ -68,6 +68,8 @@ test_private_key_header() {
 test_should_scan() {
   if should_scan ".env"; then ok "env file is scanned"; else bad "env file is scanned"; fi
   if should_scan "config/settings.toml"; then ok "toml file is scanned"; else bad "toml file is scanned"; fi
+  if should_scan "config/settings.yaml"; then ok "yaml file is scanned"; else bad "yaml file is scanned"; fi
+  if should_scan "config/guard.conf"; then ok "conf file is scanned"; else bad "conf file is scanned"; fi
   if should_scan "photo.png"; then bad "png file is skipped"; else ok "png file is skipped"; fi
 }
 
